@@ -1,0 +1,990 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Yedra Funcional Modular</title>
+<style>
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;margin:0;padding:0;background:#f5f7fb;color:#102a43}
+header{background:#0b7285;color:white;padding:12px 20px;display:flex;justify-content:space-between;align-items:center}
+main{padding:18px;max-width:1000px;margin:18px auto}
+.card{background:white;border-radius:10px;padding:14px;box-shadow:0 6px 18px rgba(16,42,67,0.06);margin-bottom:12px}
+label{display:block;margin-bottom:6px;font-weight:600}
+input,select,button,textarea{width:100%;padding:8px;border-radius:6px;border:1px solid #dfe7ef;margin-bottom:6px}
+button{cursor:pointer;background:#0b7285;color:white;border:none;padding:10px;border-radius:8px}
+.list-item{display:flex;justify-content:space-between;align-items:center;padding:8px;border-bottom:1px solid #f0f4f8}
+.folder{margin-top:12px;border:1px solid #dfe7ef;border-radius:8px;padding:10px}
+.folder h3{margin:0 0 8px 0;color:#0b7285}
+.action-btn{margin-left:8px;background:#ef4444;color:white;padding:6px 12px;border-radius:4px;cursor:pointer;border:none;font-size:14px}
+.edit-btn{background:#0b7285;color:white;padding:6px 12px;border-radius:4px;cursor:pointer;border:none;font-size:14px}
+.actions{display:flex;gap:8px}
+.hidden{display:none}
+.toggle-btn{background:#8b5cf6;color:white;padding:6px 12px;border-radius:4px;cursor:pointer;border:none;font-size:14px;margin-left:8px}
+table{width:100%;border-collapse:collapse;margin-top:12px}
+th,td{padding:12px;text-align:left;border-bottom:1px solid #dfe7ef}
+th{background:#f8fafc;font-weight:600}
+.student-tag{display:inline-flex;align-items:center;background:#e0f2fe;padding:4px 8px;border-radius:4px;margin:2px;font-size:12px}
+.add-student-section{margin-top:8px;padding:8px;background:#f8fafc;border-radius:4px}
+.class-students{margin-top:8px}
+.email-section{border-left:4px solid #0b7285;padding-left:12px;margin-top:12px}
+.observation{font-size:12px;color:#64748b;margin-top:4px;font-style:italic}
+.loading{text-align:center;padding:20px;color:#64748b}
+</style>
+</head>
+<body>
+<div id="app">
+    <header>
+        <div><strong>Yedra Funcional Modular</strong></div>
+        <div id='header-controls'></div>
+    </header>
+    <main id='main'>
+        <div class='card'>
+            <div class="loading">Cargando aplicación...</div>
+        </div>
+    </main>
+</div>
+
+<script type="module">
+// Usar una versión compatible de Firebase
+import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
+import { 
+    getFirestore, 
+    collection, 
+    doc, 
+    getDocs, 
+    addDoc, 
+    updateDoc, 
+    deleteDoc, 
+    query, 
+    where, 
+    onSnapshot 
+} from "https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore.js";
+
+const firebaseConfig = {
+    apiKey: "AIzaSyBDFJbyPQkEb-QmTiOuublJuWlJF8wkl8A",
+    authDomain: "yedro-46e43.firebaseapp.com",
+    projectId: "yedro-46e43",
+    storageBucket: "yedro-46e43.firebasestorage.app",
+    messagingSenderId: "909621175425",
+    appId: "1:909621175425:web:2ec3d03a517371c647d980"
+};
+
+let app, db;
+let currentUser = null;
+let newClassStudents = [];
+
+// Inicialización más segura
+try {
+    app = initializeApp(firebaseConfig);
+    db = getFirestore(app);
+    console.log('Firebase inicializado correctamente');
+    
+    // Verificar si hay usuario en localStorage al cargar
+    const savedUser = localStorage.getItem('currentUser');
+    if (savedUser) {
+        currentUser = JSON.parse(savedUser);
+        renderApp(currentUser);
+    } else {
+        initApp();
+    }
+} catch (error) {
+    console.error('Error inicializando Firebase:', error);
+    document.getElementById('main').innerHTML = `
+        <div class='card'>
+            <h2>Error de conexión</h2>
+            <p>No se pudo conectar con la base de datos: ${error.message}</p>
+            <button onclick="location.reload()">Reintentar</button>
+        </div>
+    `;
+}
+
+async function initApp(){
+    try {
+        await seedUsers();
+        renderLogin();
+    } catch (error) {
+        console.error('Error en initApp:', error);
+        document.getElementById('main').innerHTML = `
+            <div class='card'>
+                <h2>Error</h2>
+                <p>No se pudo cargar la aplicación: ${error.message}</p>
+                <button onclick="location.reload()">Reintentar</button>
+            </div>
+        `;
+    }
+}
+
+async function seedUsers(){
+    try {
+        const usersCol = collection(db,'users');
+        const snapshot = await getDocs(usersCol);
+        if(snapshot.empty){
+            console.log('Creando usuarios iniciales...');
+            const initial = [
+                {username:'malenar', role:'teacher', displayName:'Malena R.', email:'malena@yedra.com'},
+                {username:'rodrigot', role:'teacher', displayName:'Rodrigo T.', email:'rodrigo@yedra.com'},
+                {username:'alumno1', role:'student', displayName:'Carlos García', email:'carlos@yedra.com'},
+                {username:'alumno2', role:'student', displayName:'Ana López', email:'ana@yedra.com'}
+            ];
+            for(const u of initial){ 
+                await addDoc(usersCol,u); 
+            }
+            console.log('Usuarios iniciales creados');
+        }
+    } catch (error) {
+        console.error('Error en seedUsers:', error);
+    }
+}
+
+function renderLogin(){
+    const main = document.getElementById('main');
+    main.innerHTML = `
+        <div class='card'>
+            <h2>Iniciar sesión</h2>
+            <label>ID de usuario:</label>
+            <input id='username'>
+            <button id='btn-login'>Entrar</button>
+        </div>
+    `;
+    document.getElementById('btn-login').onclick = doLogin;
+    
+    document.getElementById('username').addEventListener('keypress', function(e) {
+        if (e.key === 'Enter') {
+            doLogin();
+        }
+    });
+}
+
+async function doLogin(){
+    const usernameInput = document.getElementById('username');
+    const username = usernameInput.value.trim();
+    
+    if(!username) {
+        alert('Escribe tu ID de usuario');
+        usernameInput.focus();
+        return;
+    }
+    
+    const btn = document.getElementById('btn-login');
+    const originalText = btn.textContent;
+    btn.textContent = 'Cargando...';
+    btn.disabled = true;
+    
+    try {
+        const q = query(collection(db,'users'),where('username','==',username));
+        const snap = await getDocs(q);
+        
+        if(snap.empty){ 
+            alert('Usuario no encontrado'); 
+            return; 
+        }
+        
+        currentUser = snap.docs[0].data(); 
+        currentUser.id = snap.docs[0].id;
+        
+        // Guardar en localStorage para persistencia
+        localStorage.setItem('currentUser', JSON.stringify(currentUser));
+        
+        renderApp(currentUser);
+        
+    } catch (error) {
+        console.error('Error en login:', error);
+        alert('Error al iniciar sesión: ' + error.message);
+    } finally {
+        btn.textContent = originalText;
+        btn.disabled = false;
+    }
+}
+
+function renderApp(user){
+    document.getElementById('header-controls').innerHTML = `
+        <div>
+            <span>Hola, ${user.displayName}</span>
+            <button id='logout'>Cerrar sesión</button>
+        </div>
+    `;
+    document.getElementById('logout').onclick = () => {
+        localStorage.removeItem('currentUser');
+        location.reload();
+    };
+    
+    if(user.role==='student') {
+        renderStudent(user);
+    } else {
+        renderTeacher(user);
+    }
+}
+
+function renderStudent(user){
+    const main = document.getElementById('main');
+    main.innerHTML = `
+        <div class='card'>
+            <h2>${user.displayName}</h2>
+            <h3>Mis Notas</h3>
+            <div id='eval-table'>
+                <p>Cargando evaluaciones...</p>
+            </div>
+        </div>
+        <div class='card'>
+            <h3>Enviar Mensaje</h3>
+            <div class='email-section'>
+                <select id='email-recipient'>
+                    <option value="">Seleccionar destinatario</option>
+                </select>
+                <input id='email-subject' placeholder='Asunto'>
+                <textarea id='email-message' placeholder='Mensaje' rows='4'></textarea>
+                <button id='btn-send-email'>Enviar Mensaje</button>
+            </div>
+            <h4>Bandeja de Entrada</h4>
+            <div id='inbox-list'>Cargando mensajes...</div>
+        </div>
+    `;
+
+    document.getElementById('btn-send-email').onclick = sendEmail;
+    
+    // Cargar evaluaciones en tabla
+    loadStudentEvaluations(user.username);
+    // Cargar destinatarios para emails
+    loadEmailRecipients();
+    // Cargar bandeja de entrada
+    loadInbox(user.username);
+}
+
+function renderTeacher(user){
+    const main = document.getElementById('main');
+    main.innerHTML=`
+        <div class='card'>
+            <h2>${user.displayName} - Panel del Profesor</h2>
+            
+            <div class='folder'>
+                <h3>ALUMNOS</h3>
+                <input id='new-student-username' placeholder="ID de inicio de sesión">
+                <input id='new-student-displayname' placeholder="Nombre para mostrar">
+                <input id='new-student-email' placeholder="Correo electrónico">
+                <button id='btn-add-student'>Crear Alumno</button>
+                <div id='students-list'>Cargando...</div>
+            </div>
+            
+            <div class='folder'>
+                <h3>PROFESORES</h3>
+                <input id='new-teacher-username' placeholder="ID de inicio de sesión">
+                <input id='new-teacher-displayname' placeholder="Nombre para mostrar">
+                <input id='new-teacher-email' placeholder="Correo electrónico">
+                <button id='btn-add-teacher'>Crear Profesor</button>
+                <div id='teachers-list'>Cargando...</div>
+            </div>
+            
+            <div class='folder'>
+                <h3>CLASES</h3>
+                <input id='new-class' placeholder="Nombre de la clase">
+                <div class="add-student-section">
+                    <select id='add-student-to-class'>
+                        <option value="">Seleccionar alumno para añadir</option>
+                    </select>
+                    <button onclick="addStudentToNewClass()" style="background:#10b981">+ Añadir</button>
+                </div>
+                <div id='new-class-students' class="class-students"></div>
+                <button id='btn-add-class'>Crear Clase</button>
+                <div id='classes-list'>Cargando...</div>
+            </div>
+            
+            <div class='folder'>
+                <h3>EVALUACIONES</h3>
+                <select id='eval-student'>
+                    <option value="">Seleccionar alumno</option>
+                </select>
+                <select id='eval-class'>
+                    <option value="">Seleccionar clase</option>
+                </select>
+                <input id='eval-score' placeholder='Nota (0-10)' type='number' step='0.1' min='0' max='10'>
+                <textarea id='eval-observation' placeholder='Observaciones (opcional)' rows='2'></textarea>
+                <button id='btn-add-eval'>Añadir Evaluación</button>
+                <div id='eval-list'>Cargando...</div>
+            </div>
+        </div>
+        <div class='card'>
+            <h3>Enviar Mensaje</h3>
+            <div class='email-section'>
+                <select id='email-recipient'>
+                    <option value="">Seleccionar destinatario</option>
+                </select>
+                <input id='email-subject' placeholder='Asunto'>
+                <textarea id='email-message' placeholder='Mensaje' rows='4'></textarea>
+                <button id='btn-send-email'>Enviar Mensaje</button>
+            </div>
+            <h4>Bandeja de Entrada</h4>
+            <div id='inbox-list'>Cargando mensajes...</div>
+        </div>
+    `;
+
+    document.getElementById('btn-add-student').onclick = addStudent;
+    document.getElementById('btn-add-teacher').onclick = addTeacher;
+    document.getElementById('btn-add-class').onclick = addClass;
+    document.getElementById('btn-add-eval').onclick = addEval;
+    document.getElementById('btn-send-email').onclick = sendEmail;
+
+    listenStudents();
+    listenTeachers();
+    listenClasses();
+    listenEvals();
+    loadStudentsForClass();
+    loadStudentsForEvaluation();
+    loadClassesForEvaluation();
+    loadEmailRecipients();
+    loadInbox(currentUser.username);
+}
+
+// Funciones globales
+window.addStudentToNewClass = function() {
+    const select = document.getElementById('add-student-to-class');
+    const studentUsername = select.value;
+    
+    if (studentUsername && !newClassStudents.includes(studentUsername)) {
+        newClassStudents.push(studentUsername);
+        updateNewClassStudentsDisplay();
+    }
+    select.value = "";
+}
+
+window.removeStudentFromNewClass = function(username) {
+    newClassStudents = newClassStudents.filter(u => u !== username);
+    updateNewClassStudentsDisplay();
+}
+
+function updateNewClassStudentsDisplay() {
+    const container = document.getElementById('new-class-students');
+    container.innerHTML = '';
+    
+    newClassStudents.forEach(username => {
+        const tag = document.createElement('span');
+        tag.className = 'student-tag';
+        tag.innerHTML = `
+            ${username}
+            <button onclick="removeStudentFromNewClass('${username}')" style="background:transparent;border:none;color:#ef4444;margin-left:4px;cursor:pointer">X</button>
+        `;
+        container.appendChild(tag);
+    });
+}
+
+async function loadStudentEvaluations(studentUsername) {
+    try {
+        const evalList = document.getElementById('eval-table');
+        
+        onSnapshot(collection(db,'evaluations'),snap=>{
+            const evaluations = snap.docs.filter(d=>{
+                const data = d.data();
+                return data.visible && data.student === studentUsername;
+            });
+            
+            if(evaluations.length === 0) {
+                evalList.innerHTML = '<p>No hay evaluaciones disponibles</p>';
+                return;
+            }
+            
+            let tableHTML = `
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Clase</th>
+                            <th>Nota</th>
+                            <th>Observaciones</th>
+                            <th>Fecha</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+            `;
+            
+            evaluations.forEach(d => {
+                const data = d.data();
+                const date = data.createdAt ? data.createdAt.toDate().toLocaleDateString() : 'N/A';
+                tableHTML += `
+                    <tr>
+                        <td>${data.className}</td>
+                        <td>${data.score}</td>
+                        <td>${data.observation || 'Sin observaciones'}</td>
+                        <td>${date}</td>
+                    </tr>
+                `;
+            });
+            
+            tableHTML += '</tbody></table>';
+            evalList.innerHTML = tableHTML;
+            
+        }, error => {
+            console.error('Error en listener de evaluaciones:', error);
+            evalList.innerHTML = '<p>Error cargando evaluaciones</p>';
+        });
+    } catch (error) {
+        console.error('Error configurando listener:', error);
+        document.getElementById('eval-table').innerHTML = '<p>Error al cargar evaluaciones</p>';
+    }
+}
+
+async function loadStudentsForClass() {
+    try {
+        const studentsSnap = await getDocs(query(collection(db, 'users'), where('role', '==', 'student')));
+        const select = document.getElementById('add-student-to-class');
+        select.innerHTML = '<option value="">Seleccionar alumno para añadir</option>';
+        
+        studentsSnap.docs.forEach(doc => {
+            const userData = doc.data();
+            const option = document.createElement('option');
+            option.value = userData.username;
+            option.textContent = `${userData.displayName} (${userData.username})`;
+            select.appendChild(option);
+        });
+    } catch (error) {
+        console.error('Error cargando estudiantes para clase:', error);
+    }
+}
+
+async function loadStudentsForEvaluation() {
+    try {
+        const studentsSnap = await getDocs(query(collection(db, 'users'), where('role', '==', 'student')));
+        const select = document.getElementById('eval-student');
+        select.innerHTML = '<option value="">Seleccionar alumno</option>';
+        
+        studentsSnap.docs.forEach(doc => {
+            const userData = doc.data();
+            const option = document.createElement('option');
+            option.value = userData.username;
+            option.textContent = `${userData.displayName} (${userData.username})`;
+            select.appendChild(option);
+        });
+    } catch (error) {
+        console.error('Error cargando estudiantes para evaluación:', error);
+    }
+}
+
+async function loadClassesForEvaluation() {
+    try {
+        const classesSnap = await getDocs(collection(db, 'classes'));
+        const select = document.getElementById('eval-class');
+        select.innerHTML = '<option value="">Seleccionar clase</option>';
+        
+        classesSnap.docs.forEach(doc => {
+            const classData = doc.data();
+            const option = document.createElement('option');
+            option.value = classData.name;
+            option.textContent = classData.name;
+            select.appendChild(option);
+        });
+    } catch (error) {
+        console.error('Error cargando clases para evaluación:', error);
+    }
+}
+
+async function loadEmailRecipients() {
+    try {
+        const usersSnap = await getDocs(collection(db, 'users'));
+        const select = document.getElementById('email-recipient');
+        select.innerHTML = '<option value="">Seleccionar destinatario</option>';
+        
+        usersSnap.docs.forEach(doc => {
+            const userData = doc.data();
+            // No mostrar el usuario actual en la lista de destinatarios
+            if (userData.username !== currentUser.username) {
+                const option = document.createElement('option');
+                option.value = userData.username;
+                option.textContent = userData.displayName;
+                select.appendChild(option);
+            }
+        });
+    } catch (error) {
+        console.error('Error cargando destinatarios:', error);
+    }
+}
+
+async function loadInbox(username) {
+    try {
+        const inboxList = document.getElementById('inbox-list');
+        
+        onSnapshot(collection(db, 'emails'), snap => {
+            const emails = snap.docs.filter(d => d.data().to === username)
+                .sort((a, b) => (b.data().timestamp?.toDate() || 0) - (a.data().timestamp?.toDate() || 0));
+            
+            if (emails.length === 0) {
+                inboxList.innerHTML = '<p>No hay mensajes</p>';
+                return;
+            }
+            
+            let inboxHTML = '';
+            emails.forEach(d => {
+                const data = d.data();
+                const date = data.timestamp ? data.timestamp.toDate().toLocaleString() : 'N/A';
+                inboxHTML += `
+                    <div class="list-item">
+                        <div>
+                            <strong>De: ${data.fromName}</strong><br>
+                            <strong>Asunto: ${data.subject}</strong><br>
+                            <p>${data.message}</p>
+                            <small>${date}</small>
+                        </div>
+                        <button class="action-btn" onclick="deleteEmail('${d.id}')">X</button>
+                    </div>
+                `;
+            });
+            
+            inboxList.innerHTML = inboxHTML;
+            
+        }, error => {
+            console.error('Error cargando bandeja de entrada:', error);
+            inboxList.innerHTML = '<p>Error cargando mensajes</p>';
+        });
+    } catch (error) {
+        console.error('Error configurando listener de emails:', error);
+        document.getElementById('inbox-list').innerHTML = '<p>Error al cargar mensajes</p>';
+    }
+}
+
+async function sendEmail() {
+    const recipientSelect = document.getElementById('email-recipient');
+    const subjectInput = document.getElementById('email-subject');
+    const messageInput = document.getElementById('email-message');
+    
+    const recipient = recipientSelect.value;
+    const subject = subjectInput.value.trim();
+    const message = messageInput.value.trim();
+    
+    if (!recipient || !subject || !message) {
+        alert('Completa todos los campos del mensaje');
+        return;
+    }
+    
+    const btn = document.getElementById('btn-send-email');
+    const originalText = btn.textContent;
+    btn.textContent = 'Enviando...';
+    btn.disabled = true;
+    
+    try {
+        // Obtener información del destinatario
+        const recipientQuery = query(collection(db, 'users'), where('username', '==', recipient));
+        const recipientSnap = await getDocs(recipientQuery);
+        
+        if (recipientSnap.empty) {
+            alert('Destinatario no encontrado');
+            return;
+        }
+        
+        await addDoc(collection(db, 'emails'), {
+            from: currentUser.username,
+            fromName: currentUser.displayName,
+            to: recipient,
+            toName: recipientSnap.docs[0].data().displayName,
+            subject: subject,
+            message: message,
+            timestamp: new Date(),
+            read: false
+        });
+        
+        // Limpiar formulario
+        subjectInput.value = '';
+        messageInput.value = '';
+        recipientSelect.value = '';
+        
+        alert('Mensaje enviado correctamente');
+    } catch (error) {
+        console.error('Error enviando email:', error);
+        alert('Error al enviar el mensaje: ' + error.message);
+    } finally {
+        btn.textContent = originalText;
+        btn.disabled = false;
+    }
+}
+
+window.deleteEmail = async function(emailId) {
+    if (confirm('¿Estás seguro de que quieres borrar este mensaje?')) {
+        try {
+            await deleteDoc(doc(db, 'emails', emailId));
+        } catch (error) {
+            console.error('Error borrando email:', error);
+            alert('Error al borrar el mensaje: ' + error.message);
+        }
+    }
+}
+
+async function addStudent(){
+    const username = document.getElementById('new-student-username').value.trim();
+    const displayName = document.getElementById('new-student-displayname').value.trim();
+    const email = document.getElementById('new-student-email').value.trim();
+    
+    if(!username || !displayName || !email) {
+        alert('Completa todos los campos');
+        return;
+    }
+    
+    const btn = document.getElementById('btn-add-student');
+    const originalText = btn.textContent;
+    btn.textContent = 'Creando...';
+    btn.disabled = true;
+    
+    try {
+        await addDoc(collection(db,'users'),{
+            username: username,
+            displayName: displayName,
+            role: 'student',
+            email: email
+        });
+        
+        document.getElementById('new-student-username').value = '';
+        document.getElementById('new-student-displayname').value = '';
+        document.getElementById('new-student-email').value = '';
+        
+        alert('Alumno creado correctamente');
+    } catch (error) {
+        console.error('Error creando estudiante:', error);
+        alert('Error al crear estudiante: ' + error.message);
+    } finally {
+        btn.textContent = originalText;
+        btn.disabled = false;
+    }
+}
+
+async function addTeacher(){
+    const username = document.getElementById('new-teacher-username').value.trim();
+    const displayName = document.getElementById('new-teacher-displayname').value.trim();
+    const email = document.getElementById('new-teacher-email').value.trim();
+    
+    if(!username || !displayName || !email) {
+        alert('Completa todos los campos');
+        return;
+    }
+    
+    const btn = document.getElementById('btn-add-teacher');
+    const originalText = btn.textContent;
+    btn.textContent = 'Creando...';
+    btn.disabled = true;
+    
+    try {
+        await addDoc(collection(db,'users'),{
+            username: username,
+            displayName: displayName,
+            role: 'teacher',
+            email: email
+        });
+        
+        document.getElementById('new-teacher-username').value = '';
+        document.getElementById('new-teacher-displayname').value = '';
+        document.getElementById('new-teacher-email').value = '';
+        
+        alert('Profesor creado correctamente');
+    } catch (error) {
+        console.error('Error creando profesor:', error);
+        alert('Error al crear profesor: ' + error.message);
+    } finally {
+        btn.textContent = originalText;
+        btn.disabled = false;
+    }
+}
+
+async function addClass(){
+    const name = document.getElementById('new-class').value.trim();
+    
+    if(!name) {
+        alert('Escribe un nombre para la clase');
+        return;
+    }
+    
+    if(newClassStudents.length === 0) {
+        alert('Añade al menos un alumno a la clase');
+        return;
+    }
+    
+    const btn = document.getElementById('btn-add-class');
+    const originalText = btn.textContent;
+    btn.textContent = 'Creando...';
+    btn.disabled = true;
+    
+    try {
+        await addDoc(collection(db,'classes'),{
+            name: name,
+            students: newClassStudents
+        });
+        
+        document.getElementById('new-class').value = '';
+        newClassStudents = [];
+        updateNewClassStudentsDisplay();
+        
+        alert('Clase creada correctamente');
+    } catch (error) {
+        console.error('Error creando clase:', error);
+        alert('Error al crear clase: ' + error.message);
+    } finally {
+        btn.textContent = originalText;
+        btn.disabled = false;
+    }
+}
+
+async function addEval(){
+    const student = document.getElementById('eval-student').value;
+    const className = document.getElementById('eval-class').value;
+    const score = parseFloat(document.getElementById('eval-score').value);
+    const observation = document.getElementById('eval-observation').value.trim();
+    
+    if(!student) {
+        alert('Selecciona un alumno');
+        return;
+    }
+    if(!className) {
+        alert('Selecciona una clase');
+        return;
+    }
+    if(isNaN(score) || score < 0 || score > 10) {
+        alert('La nota debe ser un número entre 0 y 10');
+        return;
+    }
+    
+    const btn = document.getElementById('btn-add-eval');
+    const originalText = btn.textContent;
+    btn.textContent = 'Añadiendo...';
+    btn.disabled = true;
+    
+    try {
+        await addDoc(collection(db,'evaluations'),{
+            student,
+            className,
+            score,
+            observation,
+            visible: true,
+            createdAt: new Date()
+        });
+        
+        document.getElementById('eval-student').value = '';
+        document.getElementById('eval-class').value = '';
+        document.getElementById('eval-score').value = '';
+        document.getElementById('eval-observation').value = '';
+        
+        alert('Evaluación añadida correctamente');
+    } catch (error) {
+        console.error('Error añadiendo evaluación:', error);
+        alert('Error al añadir evaluación: ' + error.message);
+    } finally {
+        btn.textContent = originalText;
+        btn.disabled = false;
+    }
+}
+
+function listenStudents(){
+    const list = document.getElementById('students-list');
+    try {
+        onSnapshot(collection(db,'users'),snap=>{
+            const students = snap.docs.filter(d=>d.data().role==='student');
+            if(students.length === 0) {
+                list.innerHTML = '<p>No hay alumnos registrados</p>';
+                return;
+            }
+            
+            let studentsHTML = '';
+            students.forEach(d=>{
+                const data = d.data();
+                studentsHTML += `
+                    <div class="list-item">
+                        <div>
+                            <strong>${data.displayName}</strong><br>
+                            <small>ID: ${data.username} | Email: ${data.email}</small>
+                        </div>
+                        <div class="actions">
+                            <button class="edit-btn" onclick="editItem('student', '${d.id}')">✏️ EDITAR</button>
+                            <button class="action-btn" onclick="deleteItem('student', '${d.id}')">X BORRAR</button>
+                        </div>
+                    </div>
+                `;
+            });
+            list.innerHTML = studentsHTML;
+            
+        }, error => {
+            console.error('Error en listener de estudiantes:', error);
+            list.innerHTML = '<p>Error cargando estudiantes</p>';
+        });
+    } catch (error) {
+        console.error('Error configurando listener de estudiantes:', error);
+        list.innerHTML = '<p>Error al cargar estudiantes</p>';
+    }
+}
+
+function listenTeachers(){
+    const list = document.getElementById('teachers-list');
+    try {
+        onSnapshot(collection(db,'users'),snap=>{
+            const teachers = snap.docs.filter(d=>d.data().role==='teacher');
+            if(teachers.length === 0) {
+                list.innerHTML = '<p>No hay profesores registrados</p>';
+                return;
+            }
+            
+            let teachersHTML = '';
+            teachers.forEach(d=>{
+                const data = d.data();
+                teachersHTML += `
+                    <div class="list-item">
+                        <div>
+                            <strong>${data.displayName}</strong><br>
+                            <small>ID: ${data.username} | Email: ${data.email}</small>
+                        </div>
+                        <div class="actions">
+                            <button class="edit-btn" onclick="editItem('teacher', '${d.id}')">✏️ EDITAR</button>
+                            <button class="action-btn" onclick="deleteItem('teacher', '${d.id}')">X BORRAR</button>
+                        </div>
+                    </div>
+                `;
+            });
+            list.innerHTML = teachersHTML;
+            
+        }, error => {
+            console.error('Error en listener de profesores:', error);
+            list.innerHTML = '<p>Error cargando profesores</p>';
+        });
+    } catch (error) {
+        console.error('Error configurando listener de profesores:', error);
+        list.innerHTML = '<p>Error al cargar profesores</p>';
+    }
+}
+
+function listenClasses(){
+    const list = document.getElementById('classes-list');
+    try {
+        onSnapshot(collection(db,'classes'),snap=>{
+            if(snap.empty) {
+                list.innerHTML = '<p>No hay clases registradas</p>';
+                return;
+            }
+            
+            let classesHTML = '';
+            snap.docs.forEach(d=>{
+                const data = d.data();
+                classesHTML += `
+                    <div class="list-item">
+                        <div>
+                            <strong>${data.name}</strong><br>
+                            <small>Alumnos: ${data.students ? data.students.join(', ') : 'Ninguno'}</small>
+                        </div>
+                        <div class="actions">
+                            <button class="edit-btn" onclick="editItem('class', '${d.id}')">✏️ EDITAR</button>
+                            <button class="action-btn" onclick="deleteItem('class', '${d.id}')">X BORRAR</button>
+                        </div>
+                    </div>
+                `;
+            });
+            list.innerHTML = classesHTML;
+            
+        }, error => {
+            console.error('Error en listener de clases:', error);
+            list.innerHTML = '<p>Error cargando clases</p>';
+        });
+    } catch (error) {
+        console.error('Error configurando listener de clases:', error);
+        list.innerHTML = '<p>Error al cargar clases</p>';
+    }
+}
+
+function listenEvals(){
+    const list = document.getElementById('eval-list');
+    try {
+        onSnapshot(collection(db,'evaluations'),snap=>{
+            if(snap.empty) {
+                list.innerHTML = '<p>No hay evaluaciones registradas</p>';
+                return;
+            }
+            
+            let evalsHTML = '';
+            snap.docs.forEach(d=>{
+                const data = d.data();
+                evalsHTML += `
+                    <div class="list-item">
+                        <div>
+                            <strong>${data.student} - ${data.className}: ${data.score}</strong>
+                            ${data.observation ? `<div class="observation">${data.observation}</div>` : ''}
+                            <small>Visible: ${data.visible ? 'Sí' : 'No'}</small>
+                        </div>
+                        <div class="actions">
+                            <button class="toggle-btn" onclick="toggleEvaluationVisibility('${d.id}', ${!data.visible})">
+                                ${data.visible ? '👁️ OCULTAR' : '👁️ MOSTRAR'}
+                            </button>
+                            <button class="edit-btn" onclick="editItem('evaluation', '${d.id}')">✏️ EDITAR</button>
+                            <button class="action-btn" onclick="deleteItem('evaluation', '${d.id}')">X BORRAR</button>
+                        </div>
+                    </div>
+                `;
+            });
+            list.innerHTML = evalsHTML;
+            
+        }, error => {
+            console.error('Error en listener de evaluaciones:', error);
+            list.innerHTML = '<p>Error cargando evaluaciones</p>';
+        });
+    } catch (error) {
+        console.error('Error configurando listener de evaluaciones:', error);
+        list.innerHTML = '<p>Error al cargar evaluaciones</p>';
+    }
+}
+
+// Funciones globales para editar, borrar y toggle
+window.toggleEvaluationVisibility = async function(id, newVisibility) {
+    try {
+        await updateDoc(doc(db, 'evaluations', id), {
+            visible: newVisibility
+        });
+    } catch (error) {
+        console.error('Error cambiando visibilidad:', error);
+        alert('Error al cambiar visibilidad: ' + error.message);
+    }
+}
+
+window.editItem = async function(type, id) {
+    if (type === 'evaluation') {
+        const newObservation = prompt('Editar observaciones:', '');
+        if (newObservation !== null) {
+            try {
+                await updateDoc(doc(db, 'evaluations', id), {
+                    observation: newObservation.trim()
+                });
+            } catch (error) {
+                console.error('Error editando observación:', error);
+                alert('Error al editar observación: ' + error.message);
+            }
+        }
+        return;
+    }
+
+    const newValue = prompt(`Editar ${type}:`, 'Nuevo valor');
+    if (newValue && newValue.trim()) {
+        try {
+            if (type === 'student' || type === 'teacher') {
+                await updateDoc(doc(db, 'users', id), {
+                    displayName: newValue.trim()
+                });
+            } else if (type === 'class') {
+                await updateDoc(doc(db, 'classes', id), {
+                    name: newValue.trim()
+                });
+                // Actualizar el desplegable de clases después de editar
+                loadClassesForEvaluation();
+            }
+        } catch (error) {
+            console.error('Error editando:', error);
+            alert('Error al editar: ' + error.message);
+        }
+    }
+}
+
+window.deleteItem = async function(type, id) {
+    if (confirm('¿Estás seguro de que quieres borrar este elemento?')) {
+        try {
+            if (type === 'student' || type === 'teacher') {
+                await deleteDoc(doc(db, 'users', id));
+            } else if (type === 'class') {
+                await deleteDoc(doc(db, 'classes', id));
+                // Actualizar el desplegable de clases después de borrar
+                loadClassesForEvaluation();
+            } else if (type === 'evaluation') {
+                await deleteDoc(doc(db, 'evaluations', id));
+            }
+        } catch (error) {
+            console.error('Error borrando:', error);
+            alert('Error al borrar: ' + error.message);
+        }
+    }
+}
+</script>
+</body>
+</html>
